@@ -1,0 +1,24 @@
+# Ambiente
+.env
+
+# Banco de dados
+*.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Testes
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+Desktop.ini
+
+# Temp
+_test_filter.py

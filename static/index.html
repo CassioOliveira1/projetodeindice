@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Indicadores Econômicos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+        .tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; font-weight: 600; }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pulse-value { 0% { background-color: transparent; } 50% { background-color: rgba(37, 99, 235, 0.1); } 100% { background-color: transparent; } }
+        .value-changed { animation: pulse-value 0.6s ease; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+<header class="bg-white shadow-sm border-b">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+        <div>
+            <h1 class="text-xl font-bold text-gray-800">Indicadores Econômicos</h1>
+            <p class="text-sm text-gray-500">Cotações históricas e comparativos financeiros</p>
+        </div>
+        <div class="flex items-center gap-4">
+            <div id="lastSync" class="text-xs text-gray-400 hidden">
+                <span class="text-gray-500">Última sincronização:</span> <span id="lastSyncTime"></span>
+            </div>
+            <button id="syncBtn" onclick="doSync()" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-blue-700 transition flex items-center gap-2">
+                <svg id="syncIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span id="syncText">Sincronizar</span>
+            </button>
+            <div id="status" class="flex items-center gap-2 text-sm">
+                <span class="w-2 h-2 rounded-full bg-green-400"></span>
+                <span class="text-gray-500">API Online</span>
+            </div>
+        </div>
+    </div>
+</header>
+
+<nav class="bg-white border-b sticky top-0 z-10">
+    <div class="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto">
+        <button onclick="showSection('dashboard')" class="nav-tab tab-active px-4 py-3 text-sm whitespace-nowrap transition" data-tab="dashboard">Dashboard</button>
+        <button onclick="showSection('insert')" class="nav-tab px-4 py-3 text-sm whitespace-nowrap text-gray-500 hover:text-gray-800 transition" data-tab="insert">Inserir Cotação</button>
+        <button onclick="showSection('query')" class="nav-tab px-4 py-3 text-sm whitespace-nowrap text-gray-500 hover:text-gray-800 transition" data-tab="query">Consultar</button>
+        <button onclick="showSection('averages')" class="nav-tab px-4 py-3 text-sm whitespace-nowrap text-gray-500 hover:text-gray-800 transition" data-tab="averages">Médias Mensais</button>
+        <button onclick="showSection('variation')" class="nav-tab px-4 py-3 text-sm whitespace-nowrap text-gray-500 hover:text-gray-800 transition" data-tab="variation">Variação</button>
+    </div>
+</nav>
+
+<main class="max-w-7xl mx-auto px-4 py-6">
+
+    <!-- DASHBOARD -->
+    <section id="sec-dashboard" class="fade-in">
+        <h2 class="text-lg font-semibold mb-4">Cotações Atuais</h2>
+        <div id="cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6"></div>
+
+        <div class="flex flex-wrap gap-3 items-center mb-4">
+            <select id="dashPeriod" onchange="setPeriodFromDropdown()" class="border rounded-lg px-3 py-1 text-xs">
+                <option value="30">Últimos 30 dias</option>
+                <option value="90">Últimos 90 dias</option>
+                <option value="180">Últimos 6 meses</option>
+                <option value="365" selected>Último ano</option>
+                <option value="0">Tudo</option>
+            </select>
+            <div class="flex items-center gap-1">
+                <input type="date" id="dashStart" class="border rounded-lg px-2 py-1 text-xs">
+                <span class="text-xs text-gray-400">até</span>
+                <input type="date" id="dashEnd" class="border rounded-lg px-2 py-1 text-xs">
+                <button onclick="loadDashCharts()" class="bg-blue-600 text-white px-3 py-1 rounded-lg text-xs hover:bg-blue-700 transition">Aplicar</button>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-4 mb-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h3 class="font-medium">Câmbio</h3>
+                <div class="flex gap-1">
+                    <button onclick="toggleDashIndicator('DOLAR','currency')" id="btn-DOLAR" class="dash-indicator-btn px-3 py-1 rounded-full text-xs font-medium border-2 transition" style="border-color:#2563eb;color:#2563eb;background:#eff6ff">DOLAR</button>
+                    <button onclick="toggleDashIndicator('EURO','currency')" id="btn-EURO" class="dash-indicator-btn px-3 py-1 rounded-full text-xs font-medium border-2 transition" style="border-color:#7c3aed;color:#7c3aed;background:#f5f3ff">EURO</button>
+                </div>
+            </div>
+            <canvas id="chartCurrency" height="90"></canvas>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h3 class="font-medium">Índices Econômicos</h3>
+                <div class="flex gap-1">
+                    <button onclick="toggleDashIndicator('INCC','index')" id="btn-INCC" class="dash-indicator-btn px-3 py-1 rounded-full text-xs font-medium border-2 transition" style="border-color:#059669;color:#059669;background:#ecfdf5">INCC</button>
+                    <button onclick="toggleDashIndicator('IPA_DI','index')" id="btn-IPA_DI" class="dash-indicator-btn px-3 py-1 rounded-full text-xs font-medium border-2 transition" style="border-color:#d97706;color:#d97706;background:#fffbeb">IPA_DI</button>
+                </div>
+            </div>
+            <canvas id="chartIndex" height="90"></canvas>
+        </div>
+    </section>
+
+    <!-- INSERIR -->
+    <section id="sec-insert" class="hidden fade-in">
+        <h2 class="text-lg font-semibold mb-4">Nova Cotação Diária</h2>
+        <form id="formInsert" class="bg-white rounded-lg shadow p-6 max-w-xl space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Indicador</label>
+                <select id="inType" class="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    <option value="DOLAR">DOLAR</option>
+                    <option value="EURO">EURO</option>
+                    <option value="INCC">INCC</option>
+                    <option value="IPA_DI">IPA_DI</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Data de Referência</label>
+                <input type="date" id="inDate" required class="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Valor</label>
+                <input type="number" id="inValue" step="0.000001" min="0" required placeholder="5.850000" class="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Fonte (opcional)</label>
+                <input type="text" id="inSource" placeholder="BACEN, FGV..." class="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+            </div>
+            <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition font-medium">Salvar</button>
+            <div id="insertResult" class="hidden mt-2 p-3 rounded-lg text-sm"></div>
+        </form>
+    </section>
+
+    <!-- CONSULTAR -->
+    <section id="sec-query" class="hidden fade-in">
+        <h2 class="text-lg font-semibold mb-4">Consultar Cotações</h2>
+        <div class="bg-white rounded-lg shadow p-4 mb-4 flex flex-wrap gap-3 items-end">
+            <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Indicador</label>
+                <select id="qType" class="border rounded-lg px-3 py-2 text-sm">
+                    <option value="">Todos</option>
+                    <option value="DOLAR">DOLAR</option>
+                    <option value="EURO">EURO</option>
+                    <option value="INCC">INCC</option>
+                    <option value="IPA_DI">IPA_DI</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Data Início</label>
+                <input type="date" id="qStart" class="border rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Data Fim</label>
+                <input type="date" id="qEnd" class="border rounded-lg px-3 py-2 text-sm">
+            </div>
+            <button onclick="doQuery()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 transition">Buscar</button>
+            <button onclick="exportCSV()" class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700 transition">CSV</button>
+        </div>
+        <div class="bg-white rounded-lg shadow overflow-hidden">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-100 text-gray-600">
+                    <tr><th class="text-left px-4 py-2">ID</th><th class="text-left px-4 py-2">Indicador</th><th class="text-left px-4 py-2">Data</th><th class="text-right px-4 py-2">Valor</th><th class="text-left px-4 py-2">Fonte</th><th class="text-center px-4 py-2">Ação</th></tr>
+                </thead>
+                <tbody id="qBody" class="divide-y"></tbody>
+            </table>
+            <div id="qEmpty" class="hidden text-center text-gray-400 py-8">Nenhum registro encontrado</div>
+            <div id="qError" class="hidden text-center text-red-400 py-8"></div>
+            <div id="qPagination" class="hidden flex items-center justify-between px-4 py-3 bg-gray-50 border-t">
+                <div class="text-sm text-gray-500" id="qInfo"></div>
+                <div class="flex gap-2">
+                    <button onclick="changeQueryPage(-1)" id="qPrev" class="px-3 py-1 text-sm rounded border bg-white hover:bg-gray-100 disabled:opacity-40" disabled>Anterior</button>
+                    <button onclick="changeQueryPage(1)" id="qNext" class="px-3 py-1 text-sm rounded border bg-white hover:bg-gray-100 disabled:opacity-40" disabled>Próxima</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- MÉDIAS -->
+    <section id="sec-averages" class="hidden fade-in">
+        <h2 class="text-lg font-semibold mb-4">Médias Mensais</h2>
+        <div class="bg-white rounded-lg shadow p-4 mb-4 flex flex-wrap gap-3 items-end">
+            <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Indicador</label>
+                <select id="aType" onchange="loadAveragesRangeInfo()" class="border rounded-lg px-3 py-2 text-sm">
+                    <option value="DOLAR">DOLAR</option>
+                    <option value="EURO">EURO</option>
+                    <option value="INCC">INCC</option>
+                    <option value="IPA_DI">IPA_DI</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Ano</label>
+                <input type="number" id="aYear" value="2025" min="2000" max="2100" class="border rounded-lg px-3 py-2 text-sm w-24">
+            </div>
+            <button onclick="doAverages()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 transition">Carregar</button>
+        </div>
+        <div id="aRangeInfo" class="text-xs text-gray-400 mb-3"></div>
+        <div class="bg-white rounded-lg shadow p-4">
+            <canvas id="chartAvg" height="100"></canvas>
+        </div>
+        <div id="avgTable" class="bg-white rounded-lg shadow overflow-hidden mt-4">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-100 text-gray-600">
+                    <tr><th class="text-left px-4 py-2">Mês</th><th class="text-right px-4 py-2">Média</th><th class="text-right px-4 py-2">Mínimo</th><th class="text-right px-4 py-2">Máximo</th><th class="text-right px-4 py-2">Registros</th></tr>
+                </thead>
+                <tbody id="aBody" class="divide-y"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- VARIAÇÃO -->
+    <section id="sec-variation" class="hidden fade-in">
+        <h2 class="text-lg font-semibold mb-4">Variação Percentual</h2>
+        <div class="bg-white rounded-lg shadow p-6 max-w-xl">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Indicador</label>
+                    <select id="vType" onchange="loadVariationRangeInfo()" class="w-full border rounded-lg px-3 py-2">
+                        <option value="DOLAR">DOLAR</option>
+                        <option value="EURO">EURO</option>
+                        <option value="INCC">INCC</option>
+                        <option value="IPA_DI">IPA_DI</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Data Início</label>
+                        <input type="date" id="vStart" required class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Data Fim</label>
+                        <input type="date" id="vEnd" required class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                </div>
+                <button onclick="doVariation()" class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition font-medium">Calcular</button>
+            </div>
+            <div id="vError" class="hidden mt-4 p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 text-sm"></div>
+            <div id="vRangeInfo" class="hidden mt-3 text-xs text-gray-400 text-center"></div>
+            <div id="vResult" class="hidden mt-6 p-4 rounded-lg">
+                <div class="grid grid-cols-2 gap-4 text-center">
+                    <div>
+                        <div class="text-xs text-gray-500">Valor Início</div>
+                        <div id="vStartVal" class="text-lg font-bold"></div>
+                        <div id="vStartDate" class="text-xs text-gray-400"></div>
+                    </div>
+                    <div>
+                        <div class="text-xs text-gray-500">Valor Fim</div>
+                        <div id="vEndVal" class="text-lg font-bold"></div>
+                        <div id="vEndDate" class="text-xs text-gray-400"></div>
+                    </div>
+                </div>
+                <div class="mt-4 text-center border-t pt-4">
+                    <div class="text-xs text-gray-500">Variação Absoluta</div>
+                    <div id="vAbs" class="text-lg font-semibold"></div>
+                </div>
+                <div class="mt-2 text-center">
+                    <div class="text-xs text-gray-500">Variação Percentual</div>
+                    <div id="vPct" class="text-3xl font-bold"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+</main>
+
+<footer class="border-t mt-12 py-4 text-center text-xs text-gray-400">
+    API de Rastreamento de Indicadores Econômicos &mdash; FastAPI + SQLAlchemy
+</footer>
+
+<script>
+const API = '/api/v1/indicators';
+let chartDashCurrency = null;
+let chartDashIndex = null;
+let chartAvg = null;
+let previousValues = {};
+let queryPage = 1;
+let queryTotalPages = 1;
+
+const MONTHS = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const COLORS = { DOLAR: '#2563eb', EURO: '#7c3aed', INCC: '#059669', IPA_DI: '#d97706' };
+
+function formatDate(iso) {
+    if (!iso) return '—';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+}
+
+function showSection(name) {
+    document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+    document.getElementById('sec-' + name).classList.remove('hidden');
+    document.querySelectorAll('.nav-tab').forEach(t => { t.classList.remove('tab-active'); t.classList.add('text-gray-500'); });
+    document.querySelector(`[data-tab="${name}"]`).classList.add('tab-active');
+    document.querySelector(`[data-tab="${name}"]`).classList.remove('text-gray-500');
+    if (name === 'averages') { doAverages(); loadAveragesRangeInfo(); }
+    if (name === 'variation') loadVariationRangeInfo();
+}
+
+async function api(path, opts = {}) {
+    const res = await fetch(API + path, {
+        headers: { 'Content-Type': 'application/json', ...opts.headers },
+        ...opts,
+    });
+    if (res.status === 204) return null;
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Erro na API'); }
+    return res.json();
+}
+
+async function loadDashboard() {
+    const types = ['DOLAR', 'EURO', 'INCC', 'IPA_DI'];
+    const cards = document.getElementById('cards');
+    const newCards = [];
+
+    for (const t of types) {
+        try {
+            const d = await api(`/latest/${t}`);
+            const color = COLORS[t];
+            const val = Number(d.value).toLocaleString('pt-BR', {minimumFractionDigits: 4});
+            const prevKey = `card_${t}`;
+            const changed = previousValues[prevKey] && previousValues[prevKey] !== val;
+            previousValues[prevKey] = val;
+            const animClass = changed ? ' value-changed' : '';
+            newCards.push(`
+                <div class="bg-white rounded-lg shadow p-4 border-l-4${animClass}" style="border-color:${color}">
+                    <div class="text-xs text-gray-500 font-medium">${t}</div>
+                    <div class="text-2xl font-bold mt-1">${val}</div>
+                    <div class="text-xs text-gray-400 mt-1">${formatDate(d.reference_date)} ${d.source ? '&bull; ' + d.source : ''}</div>
+                </div>`);
+        } catch (e) {
+            previousValues[`card_${t}`] = null;
+            newCards.push(`
+                <div class="bg-white rounded-lg shadow p-4 border-l-4 border-gray-300">
+                    <div class="text-xs text-gray-500 font-medium">${t}</div>
+                    <div class="text-sm text-gray-400 mt-2">Sem dados</div>
+                </div>`);
+        }
+    }
+    cards.innerHTML = newCards.join('');
+
+    if (!document.getElementById('dashStart').value) {
+        setPeriodFromDropdown();
+    } else {
+        await loadDashCharts();
+    }
+}
+
+let dashSelectedCurrency = new Set(['DOLAR']);
+let dashSelectedIndex = new Set(['INCC']);
+
+function toggleDashIndicator(type, group) {
+    const btn = document.getElementById('btn-' + type);
+    const selected = group === 'currency' ? dashSelectedCurrency : dashSelectedIndex;
+    if (selected.has(type)) {
+        if (selected.size === 1) return;
+        selected.delete(type);
+        btn.style.opacity = '0.35';
+    } else {
+        selected.add(type);
+        btn.style.opacity = '1';
+    }
+    loadDashCharts();
+}
+
+function setPeriodFromDropdown() {
+    const period = document.getElementById('dashPeriod').value;
+    const today = new Date();
+    const endStr = today.toISOString().slice(0, 10);
+    document.getElementById('dashEnd').value = endStr;
+    if (period === '0') {
+        document.getElementById('dashStart').value = '';
+    } else {
+        const start = new Date(today);
+        start.setDate(start.getDate() - parseInt(period));
+        document.getElementById('dashStart').value = start.toISOString().slice(0, 10);
+    }
+    loadDashCharts();
+}
+
+async function loadDashCharts() {
+    const startStr = document.getElementById('dashStart').value;
+    const endStr = document.getElementById('dashEnd').value;
+    const allTypes = [...dashSelectedCurrency, ...dashSelectedIndex];
+    const results = await Promise.all(
+        allTypes.map(type => {
+            let url = `/chart-data?indicator_type=${type}`;
+            if (startStr) url += `&start_date=${startStr}`;
+            if (endStr) url += `&end_date=${endStr}`;
+            return api(url).then(d => ({ type, data: d.data })).catch(() => ({ type, data: [] }));
+        })
+    );
+    const currencyData = results.filter(r => dashSelectedCurrency.has(r.type));
+    const indexData = results.filter(r => dashSelectedIndex.has(r.type));
+    renderChart('chartCurrency', currencyData, 'currency');
+    renderChart('chartIndex', indexData, 'index');
+}
+
+function renderChart(canvasId, datasets, group) {
+    const allLabels = new Set();
+    datasets.forEach(d => d.data.forEach(r => allLabels.add(r.date)));
+    const labels = [...allLabels].sort();
+
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    if (group === 'currency') {
+        if (chartDashCurrency) { chartDashCurrency.destroy(); chartDashCurrency = null; }
+    } else {
+        if (chartDashIndex) { chartDashIndex.destroy(); chartDashIndex = null; }
+    }
+
+    if (labels.length === 0) return;
+
+    const chartDatasets = datasets.map(({ type, data }) => {
+        const map = Object.fromEntries(data.map(d => [d.date, d.value]));
+        return {
+            label: type,
+            data: labels.map(l => map[l] ?? null),
+            borderColor: COLORS[type],
+            backgroundColor: COLORS[type] + '15',
+            fill: true,
+            tension: 0.35,
+            pointRadius: labels.length > 90 ? 0 : 2,
+            pointHoverRadius: 5,
+            borderWidth: 2.5,
+            spanGaps: true,
+        };
+    });
+
+    const chart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: labels.map(l => formatDate(l)), datasets: chartDatasets },
+        options: {
+            responsive: true,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: {
+                    display: datasets.length > 1,
+                    position: 'bottom',
+                    labels: { usePointStyle: true, pointStyle: 'circle', padding: 16, font: { size: 12 } }
+                },
+                tooltip: {
+                    backgroundColor: '#1f2937',
+                    titleFont: { size: 13 },
+                    bodyFont: { size: 12 },
+                    padding: 10,
+                    cornerRadius: 8,
+                    callbacks: {
+                        label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y != null ? ctx.parsed.y.toLocaleString('pt-BR', {minimumFractionDigits: 4}) : '—'}`
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: false,
+                    grid: { color: '#f3f4f6' },
+                    ticks: { font: { size: 11 }, callback: v => v.toLocaleString('pt-BR', {minimumFractionDigits: 2}) }
+                },
+                x: {
+                    grid: { display: false },
+                    ticks: { font: { size: 10 }, maxRotation: 45, autoSkip: true, maxTicksLimit: 20 }
+                }
+            }
+        }
+    });
+
+    if (group === 'currency') chartDashCurrency = chart;
+    else chartDashIndex = chart;
+}
+
+// INSERT
+document.getElementById('formInsert').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const result = document.getElementById('insertResult');
+    const dateInput = document.getElementById('inDate');
+    const valueInput = document.getElementById('inValue');
+    const selDate = new Date(dateInput.value);
+    const today = new Date(); today.setHours(0,0,0,0);
+    if (selDate > today) {
+        result.className = 'mt-2 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200';
+        result.textContent = 'A data de referência não pode ser no futuro.';
+        result.classList.remove('hidden');
+        return;
+    }
+    if (parseFloat(valueInput.value) <= 0) {
+        result.className = 'mt-2 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200';
+        result.textContent = 'O valor deve ser maior que zero.';
+        result.classList.remove('hidden');
+        return;
+    }
+    try {
+        const body = {
+            indicator_type: document.getElementById('inType').value,
+            reference_date: dateInput.value,
+            value: valueInput.value,
+            source: document.getElementById('inSource').value || null,
+        };
+        const d = await api('/', { method: 'POST', body: JSON.stringify(body) });
+        result.className = 'mt-2 p-3 rounded-lg text-sm bg-green-50 text-green-700 border border-green-200';
+        result.textContent = `Salvo! ID: ${d.id} — ${d.indicator_type} ${formatDate(d.reference_date)} = ${d.value}`;
+        result.classList.remove('hidden');
+        e.target.reset();
+    } catch (err) {
+        result.className = 'mt-2 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200';
+        result.textContent = err.message;
+        result.classList.remove('hidden');
+    }
+});
+
+// QUERY (paginated)
+async function doQuery(page) {
+    queryPage = page || 1;
+    const params = new URLSearchParams();
+    const t = document.getElementById('qType').value;
+    const s = document.getElementById('qStart').value;
+    const e = document.getElementById('qEnd').value;
+    if (t) params.set('indicator_type', t);
+    if (s) params.set('start_date', s);
+    if (e) params.set('end_date', e);
+    params.set('page', queryPage);
+    params.set('per_page', '50');
+    const body = document.getElementById('qBody');
+    const empty = document.getElementById('qEmpty');
+    const errDiv = document.getElementById('qError');
+    const pag = document.getElementById('qPagination');
+    body.innerHTML = '';
+    empty.classList.add('hidden');
+    errDiv.classList.add('hidden');
+    try {
+        const data = await api('/?' + params.toString());
+        if (data.items !== undefined) {
+            if (!data.items.length) { empty.classList.remove('hidden'); pag.classList.add('hidden'); return; }
+            queryTotalPages = data.pages;
+            data.items.forEach(r => {
+                body.innerHTML += `<tr class="hover:bg-gray-50">
+                    <td class="px-4 py-2 text-gray-400">${r.id}</td>
+                    <td class="px-4 py-2"><span class="inline-block w-16 text-center text-xs font-medium text-white rounded" style="background:${COLORS[r.indicator_type]}">${r.indicator_type}</span></td>
+                    <td class="px-4 py-2">${formatDate(r.reference_date)}</td>
+                    <td class="px-4 py-2 text-right font-mono">${Number(r.value).toLocaleString('pt-BR', {minimumFractionDigits: 4})}</td>
+                    <td class="px-4 py-2 text-gray-500">${r.source || '—'}</td>
+                    <td class="px-4 py-2 text-center"><button onclick="deleteIndicator(${r.id})" class="text-red-400 hover:text-red-600 text-xs">Excluir</button></td>
+                </tr>`;
+            });
+            document.getElementById('qInfo').textContent = `Página ${data.page} de ${data.pages} — ${data.total} registros`;
+            document.getElementById('qPrev').disabled = data.page <= 1;
+            document.getElementById('qNext').disabled = data.page >= data.pages;
+            pag.classList.remove('hidden');
+        } else {
+            if (!data.length) { empty.classList.remove('hidden'); pag.classList.add('hidden'); return; }
+            pag.classList.add('hidden');
+            data.forEach(r => {
+                body.innerHTML += `<tr class="hover:bg-gray-50">
+                    <td class="px-4 py-2 text-gray-400">${r.id}</td>
+                    <td class="px-4 py-2"><span class="inline-block w-16 text-center text-xs font-medium text-white rounded" style="background:${COLORS[r.indicator_type]}">${r.indicator_type}</span></td>
+                    <td class="px-4 py-2">${formatDate(r.reference_date)}</td>
+                    <td class="px-4 py-2 text-right font-mono">${Number(r.value).toLocaleString('pt-BR', {minimumFractionDigits: 4})}</td>
+                    <td class="px-4 py-2 text-gray-500">${r.source || '—'}</td>
+                    <td class="px-4 py-2 text-center"><button onclick="deleteIndicator(${r.id})" class="text-red-400 hover:text-red-600 text-xs">Excluir</button></td>
+                </tr>`;
+            });
+        }
+    } catch (err) {
+        errDiv.textContent = 'Erro ao buscar dados: ' + err.message;
+        errDiv.classList.remove('hidden');
+        pag.classList.add('hidden');
+    }
+}
+
+function changeQueryPage(delta) {
+    const next = queryPage + delta;
+    if (next < 1 || next > queryTotalPages) return;
+    doQuery(next);
+}
+
+let lastQueryData = [];
+
+async function exportCSV() {
+    const params = new URLSearchParams();
+    const t = document.getElementById('qType').value;
+    const s = document.getElementById('qStart').value;
+    const e = document.getElementById('qEnd').value;
+    if (t) params.set('indicator_type', t);
+    if (s) params.set('start_date', s);
+    if (e) params.set('end_date', e);
+    const errDiv = document.getElementById('qError');
+    errDiv.classList.add('hidden');
+    try {
+        let allRows = [];
+        if (t) {
+            params.set('page', '1'); params.set('per_page', '10000');
+            const data = await api('/?' + params.toString());
+            allRows = data.items || data;
+        } else {
+            for (const tp of ['DOLAR','EURO','INCC','IPA_DI']) {
+                params.set('indicator_type', tp);
+                params.set('page', '1'); params.set('per_page', '10000');
+                const data = await api('/?' + params.toString());
+                allRows.push(...(data.items || data));
+            }
+        }
+        if (!allRows.length) { errDiv.textContent = 'Nenhum dado para exportar'; errDiv.classList.remove('hidden'); return; }
+        let csv = 'ID,Indicador,Data,Valor,Fonte\n';
+        allRows.forEach(r => {
+            csv += `${r.id},${r.indicator_type},${r.reference_date},${r.value},"${r.source || ''}"\n`;
+        });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `indicadores_${t || 'todos'}_${s || 'inicio'}_${e || 'fim'}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        errDiv.textContent = 'Erro ao exportar: ' + err.message;
+        errDiv.classList.remove('hidden');
+    }
+}
+
+async function deleteIndicator(id) {
+    if (!confirm('Excluir este registro?')) return;
+    try {
+        await api('/' + id, { method: 'DELETE' });
+        doQuery(queryPage);
+    } catch (e) { alert(e.message); }
+}
+
+// AVERAGES
+async function doAverages() {
+    const t = document.getElementById('aType').value;
+    const y = document.getElementById('aYear').value;
+    try {
+        const data = await api(`/yearly-averages?indicator_type=${t}&year=${y}`);
+        const body = document.getElementById('aBody');
+        body.innerHTML = '';
+        data.forEach(r => {
+            body.innerHTML += `
+                <tr class="hover:bg-gray-50">
+                    <td class="px-4 py-2">${MONTHS[r.month - 1]}/${r.year}</td>
+                    <td class="px-4 py-2 text-right font-mono">${Number(r.average_value).toLocaleString('pt-BR', {minimumFractionDigits: 4})}</td>
+                    <td class="px-4 py-2 text-right font-mono text-green-600">${Number(r.min_value).toLocaleString('pt-BR', {minimumFractionDigits: 4})}</td>
+                    <td class="px-4 py-2 text-right font-mono text-red-600">${Number(r.max_value).toLocaleString('pt-BR', {minimumFractionDigits: 4})}</td>
+                    <td class="px-4 py-2 text-right">${r.records_count}</td>
+                </tr>`;
+        });
+        const ctx = document.getElementById('chartAvg').getContext('2d');
+        if (chartAvg) chartAvg.destroy();
+        chartAvg = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: data.map(r => MONTHS[r.month - 1]),
+                datasets: [
+                    { label: 'Média', data: data.map(r => r.average_value), backgroundColor: COLORS[t] + 'CC', borderRadius: 4 },
+                    { label: 'Mínimo', data: data.map(r => r.min_value), backgroundColor: '#10b98180', borderRadius: 4 },
+                    { label: 'Máximo', data: data.map(r => r.max_value), backgroundColor: '#ef444480', borderRadius: 4 },
+                ]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { position: 'bottom' } },
+                scales: { y: { beginAtZero: false, grid: { color: '#f3f4f6' } }, x: { grid: { display: false } } }
+            }
+        });
+    } catch (e) {
+        document.getElementById('aBody').innerHTML = `<tr><td colspan="5" class="text-center py-6 text-gray-400">Sem dados para ${t} em ${y}</td></tr>`;
+    }
+}
+
+// VARIATION
+async function doVariation() {
+    const t = document.getElementById('vType').value;
+    const s = document.getElementById('vStart').value;
+    const e = document.getElementById('vEnd').value;
+    const result = document.getElementById('vResult');
+    const errDiv = document.getElementById('vError');
+    result.classList.add('hidden');
+    errDiv.classList.add('hidden');
+    if (!s || !e) {
+        errDiv.textContent = 'Preencha ambas as datas.';
+        errDiv.classList.remove('hidden');
+        return;
+    }
+    if (s > e) {
+        errDiv.textContent = 'A data de início deve ser anterior à data de fim.';
+        errDiv.classList.remove('hidden');
+        return;
+    }
+    try {
+        const d = await api(`/variation?indicator_type=${t}&start_date=${s}&end_date=${e}`);
+        document.getElementById('vStartVal').textContent = Number(d.start_value).toLocaleString('pt-BR', {minimumFractionDigits: 4});
+        document.getElementById('vStartDate').textContent = formatDate(d.start_date);
+        document.getElementById('vEndVal').textContent = Number(d.end_value).toLocaleString('pt-BR', {minimumFractionDigits: 4});
+        document.getElementById('vEndDate').textContent = formatDate(d.end_date);
+        document.getElementById('vAbs').textContent = (d.absolute_variation >= 0 ? '+' : '') + Number(d.absolute_variation).toLocaleString('pt-BR', {minimumFractionDigits: 4});
+        document.getElementById('vPct').textContent = (d.percentual_variation >= 0 ? '+' : '') + Number(d.percentual_variation).toLocaleString('pt-BR', {minimumFractionDigits: 2}) + '%';
+        const pct = Number(d.percentual_variation);
+        document.getElementById('vPct').className = `text-3xl font-bold ${pct >= 0 ? 'text-green-600' : 'text-red-600'}`;
+        document.getElementById('vAbs').className = `text-lg font-semibold ${pct >= 0 ? 'text-green-600' : 'text-red-600'}`;
+        result.className = `mt-6 p-4 rounded-lg border ${pct >= 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`;
+        result.classList.remove('hidden');
+    } catch (err) {
+        errDiv.textContent = err.message;
+        errDiv.classList.remove('hidden');
+    }
+}
+
+async function loadVariationRangeInfo() {
+    const t = document.getElementById('vType').value;
+    const el = document.getElementById('vRangeInfo');
+    try {
+        const r = await api(`/data-range?indicator_type=${t}`);
+        if (r) {
+            el.textContent = `Dados disponíveis de ${formatDate(r.first_date)} até ${formatDate(r.last_date)}`;
+            el.classList.remove('hidden');
+        }
+    } catch { el.classList.add('hidden'); }
+}
+
+async function loadAveragesRangeInfo() {
+    const t = document.getElementById('aType').value;
+    const el = document.getElementById('aRangeInfo');
+    try {
+        const r = await api(`/data-range?indicator_type=${t}`);
+        if (r) {
+            el.textContent = `Dados disponíveis de ${formatDate(r.first_date)} até ${formatDate(r.last_date)} — selecione o ano desejado.`;
+            el.classList.remove('hidden');
+        }
+    } catch { el.classList.add('hidden'); }
+}
+
+// INIT
+async function checkHealth() {
+    try {
+        const r = await fetch('/health');
+        const d = await r.json();
+        if (d.status === 'ok') {
+            document.getElementById('status').innerHTML = '<span class="w-2 h-2 rounded-full bg-green-400"></span><span class="text-gray-500">API Online</span>';
+        }
+    } catch {
+        document.getElementById('status').innerHTML = '<span class="w-2 h-2 rounded-full bg-red-400"></span><span class="text-red-500">API Offline</span>';
+    }
+}
+
+async function checkLastSync() {
+    try {
+        const r = await fetch(`${API}/sync/status`);
+        const d = await r.json();
+        if (d.last_sync) {
+            document.getElementById('lastSync').classList.remove('hidden');
+            const dt = new Date(d.last_sync);
+            document.getElementById('lastSyncTime').textContent = dt.toLocaleString('pt-BR');
+        }
+    } catch {}
+}
+
+async function doSync() {
+    const btn = document.getElementById('syncBtn');
+    const icon = document.getElementById('syncIcon');
+    const text = document.getElementById('syncText');
+    btn.disabled = true;
+    icon.classList.add('animate-spin');
+    text.textContent = 'Sincronizando...';
+    try {
+        const r = await fetch(`${API}/sync`, { method: 'POST' });
+        const d = await r.json();
+        text.textContent = `${d.inserted} registros`;
+        document.getElementById('lastSync').classList.remove('hidden');
+        document.getElementById('lastSyncTime').textContent = new Date().toLocaleString('pt-BR');
+        loadDashboard();
+        setTimeout(() => { text.textContent = 'Sincronizar'; }, 3000);
+    } catch (e) {
+        text.textContent = 'Erro';
+        setTimeout(() => { text.textContent = 'Sincronizar'; }, 3000);
+    } finally {
+        btn.disabled = false;
+        icon.classList.remove('animate-spin');
+    }
+}
+
+checkHealth();
+checkLastSync();
+loadDashboard();
+setInterval(() => { loadDashboard(); checkLastSync(); }, 60000);
+</script>
+
+</body>
+</html>
